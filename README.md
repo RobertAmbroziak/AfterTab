@@ -76,6 +76,15 @@ pliku. Pliki binarne nie trafiają do Git ani do cache offline PWA. Używaj nowe
 adresu pliku dla każdej wersji: katalog pobierania ma nagłówki trwałego cache.
 Pełny ZIP z PWABuilder i klucze podpisywania pozostają prywatne.
 
+GitHub Actions może też zbudować podpisany APK z ogólnego
+[projektu Android TV](after-tab-android/tv-app/README.md) i opublikować go razem
+z witryną na Azure Static Web Apps. Domena, identyfikator pakietu i dane
+podpisywania są wtedy ustawieniami wdrożenia poza kodem. Alternatywnie możesz
+umieścić podpisany APK na własnym serwerze HTTPS lub w Azure Blob Storage i
+ustawić `AFTERTAB_ANDROID_APK_SOURCE_URL` na jego adres. W obu trybach ustaw
+`VITE_ANDROID_APK_URL` na wersjonowaną ścieżkę `/downloads/App-1.0.0.apk`.
+Nie dodawaj APK ani klucza podpisywania do repozytorium.
+
 ### Wymagania
 
 - SQL Server albo PostgreSQL. Poniższy domyślny przykład używa SQL Server Express LocalDB na Windows; PostgreSQL pozwala uruchomić backend również na Linuxie.
