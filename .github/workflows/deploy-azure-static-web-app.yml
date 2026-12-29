@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - after-tab-app/**
+      - after-tab-android/tv-app/**
       - .github/workflows/deploy-azure-static-web-app.yml
   workflow_dispatch:
     inputs:
@@ -54,6 +55,137 @@ jobs:
             fi
           done
 
+      - name: Select Android APK source
+        id: android
+        env:
+          KEYSTORE_B64: ${{ secrets.AFTERTAB_ANDROID_KEYSTORE_B64 }}
+          APK_SOURCE_URL: ${{ vars.AFTERTAB_ANDROID_APK_SOURCE_URL }}
+          CONFIGURED_CERT: ${{ vars.AFTERTAB_ANDROID_CERT_SHA256 }}
+        shell: bash
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            if [ -n "$APK_SOURCE_URL" ]; then
+              echo "Use either a signing key or AFTERTAB_ANDROID_APK_SOURCE_URL, not both." >&2
+              exit 1
+            fi
+            echo 'build=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'build=false' >> "$GITHUB_OUTPUT"
+            if [ -n "$CONFIGURED_CERT" ]; then
+              printf 'AFTERTAB_ANDROID_CERT_SHA256=%s\n' "$CONFIGURED_CERT" >> "$GITHUB_ENV"
+            fi
+          fi
+
+      - name: Download optional Android APK
+        if: steps.android.outputs.build != 'true'
+        env:
+          APK_SOURCE_URL: ${{ vars.AFTERTAB_ANDROID_APK_SOURCE_URL }}
+          APK_DOWNLOAD_URL: ${{ vars.VITE_ANDROID_APK_URL }}
+        shell: bash
+        run: |
+          if [ -z "$APK_SOURCE_URL" ]; then
+            if [[ "$APK_DOWNLOAD_URL" == /downloads/* ]]; then
+              echo "Set AFTERTAB_ANDROID_APK_SOURCE_URL for a /downloads/ APK link." >&2
+              exit 1
+            fi
+            exit 0
+          fi
+          if [[ "$APK_SOURCE_URL" != https://* ]]; then
+            echo "AFTERTAB_ANDROID_APK_SOURCE_URL must be an HTTPS URL." >&2
+            exit 1
+          fi
+          if [[ ! "$APK_DOWNLOAD_URL" =~ ^/downloads/[a-zA-Z0-9][a-zA-Z0-9._-]*\.apk$ ]]; then
+            echo "VITE_ANDROID_APK_URL must be a versioned /downloads/*.apk path." >&2
+            exit 1
+          fi
+          curl --fail --location --retry 3 --proto '=https' --proto-redir '=https' \
+            --output "$RUNNER_TEMP/aftertab-android.apk" "$APK_SOURCE_URL"
+          printf 'AFTERTAB_ANDROID_APK_PATH=%s\n' "$RUNNER_TEMP/aftertab-android.apk" >> "$GITHUB_ENV"
+
+      - name: Set up Java for Android
+        if: steps.android.outputs.build == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        if: steps.android.outputs.build == 'true'
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android platform and build tools
+        if: steps.android.outputs.build == 'true'
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+
+      - name: Restore Android signing key
+        if: steps.android.outputs.build == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.AFTERTAB_ANDROID_KEYSTORE_B64 }}
+        shell: bash
+        run: |
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/aftertab-signing.keystore"
+          chmod 600 "$RUNNER_TEMP/aftertab-signing.keystore"
+          printf 'AFTERTAB_ANDROID_KEYSTORE_FILE=%s\n' "$RUNNER_TEMP/aftertab-signing.keystore" >> "$GITHUB_ENV"
+
+      - name: Build signed Android TV APK
+        if: steps.android.outputs.build == 'true'
+        working-directory: after-tab-android/tv-app
+        env:
+          AFTERTAB_ANDROID_PACKAGE_ID: ${{ vars.AFTERTAB_ANDROID_PACKAGE_ID }}
+          AFTERTAB_ANDROID_HOSTNAME: ${{ vars.AFTERTAB_ANDROID_HOSTNAME }}
+          AFTERTAB_ANDROID_VERSION_CODE: ${{ vars.AFTERTAB_ANDROID_VERSION_CODE }}
+          AFTERTAB_ANDROID_VERSION_NAME: ${{ vars.AFTERTAB_ANDROID_VERSION_NAME }}
+          AFTERTAB_ANDROID_FALLBACK_TYPE: ${{ vars.AFTERTAB_ANDROID_FALLBACK_TYPE }}
+          APK_DOWNLOAD_URL: ${{ vars.VITE_ANDROID_APK_URL }}
+          AFTERTAB_ANDROID_STORE_PASSWORD: ${{ secrets.AFTERTAB_ANDROID_STORE_PASSWORD }}
+          AFTERTAB_ANDROID_KEY_ALIAS: ${{ secrets.AFTERTAB_ANDROID_KEY_ALIAS }}
+          AFTERTAB_ANDROID_KEY_PASSWORD: ${{ secrets.AFTERTAB_ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          if [[ ! "$AFTERTAB_ANDROID_PACKAGE_ID" =~ ^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$ ]]; then
+            echo 'Set a valid AFTERTAB_ANDROID_PACKAGE_ID repository variable.' >&2
+            exit 1
+          fi
+          if [[ ! "$AFTERTAB_ANDROID_HOSTNAME" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*[A-Za-z0-9]$ ]]; then
+            echo 'Set AFTERTAB_ANDROID_HOSTNAME to a hostname without https://.' >&2
+            exit 1
+          fi
+          if [[ ! "$AFTERTAB_ANDROID_VERSION_CODE" =~ ^[1-9][0-9]*$ ]]; then
+            echo 'Set a positive AFTERTAB_ANDROID_VERSION_CODE repository variable.' >&2
+            exit 1
+          fi
+          if [[ ! "$AFTERTAB_ANDROID_VERSION_NAME" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+            echo 'Set AFTERTAB_ANDROID_VERSION_NAME repository variable.' >&2
+            exit 1
+          fi
+          if [ -n "$AFTERTAB_ANDROID_FALLBACK_TYPE" ] && [[ "$AFTERTAB_ANDROID_FALLBACK_TYPE" != webview && "$AFTERTAB_ANDROID_FALLBACK_TYPE" != customtabs ]]; then
+            echo 'AFTERTAB_ANDROID_FALLBACK_TYPE must be webview or customtabs.' >&2
+            exit 1
+          fi
+          if [[ ! "$APK_DOWNLOAD_URL" =~ ^/downloads/[a-zA-Z0-9][a-zA-Z0-9._-]*\.apk$ ]]; then
+            echo 'VITE_ANDROID_APK_URL must be a versioned /downloads/*.apk path.' >&2
+            exit 1
+          fi
+          if [ -z "$AFTERTAB_ANDROID_STORE_PASSWORD" ] || [ -z "$AFTERTAB_ANDROID_KEY_ALIAS" ] || [ -z "$AFTERTAB_ANDROID_KEY_PASSWORD" ]; then
+            echo 'Set all three Android signing secrets.' >&2
+            exit 1
+          fi
+          chmod +x ./gradlew
+          ./gradlew :app:assembleRelease --no-daemon
+          apk='app/build/outputs/apk/release/app-release.apk'
+          "$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner" verify --print-certs "$apk"
+          cp "$apk" "$RUNNER_TEMP/aftertab-android.apk"
+          fingerprint=$(keytool -exportcert -alias "$AFTERTAB_ANDROID_KEY_ALIAS" \
+            -keystore "$AFTERTAB_ANDROID_KEYSTORE_FILE" \
+            -storepass:env AFTERTAB_ANDROID_STORE_PASSWORD \
+            | openssl x509 -inform DER -noout -fingerprint -sha256 | cut -d= -f2)
+          printf 'AFTERTAB_ANDROID_CERT_SHA256=%s\n' "$fingerprint" >> "$GITHUB_ENV"
+          printf 'AFTERTAB_ANDROID_APK_PATH=%s\n' "$RUNNER_TEMP/aftertab-android.apk" >> "$GITHUB_ENV"
+
+      - name: Remove Android signing key from runner
+        if: always() && steps.android.outputs.build == 'true'
+        run: rm -f "$RUNNER_TEMP/aftertab-signing.keystore"
+
       - name: Build frontend
         working-directory: after-tab-app
         env:
@@ -62,6 +194,7 @@ jobs:
           VITE_MCP_SERVER_URL: ${{ vars.VITE_MCP_SERVER_URL }}
           VITE_GITHUB_URL: ${{ vars.VITE_GITHUB_URL }}
           VITE_ANDROID_APK_URL: ${{ vars.VITE_ANDROID_APK_URL }}
+          AFTERTAB_ANDROID_PACKAGE_ID: ${{ vars.AFTERTAB_ANDROID_PACKAGE_ID }}
           VITE_OPERATOR_NAME: ${{ vars.VITE_OPERATOR_NAME }}
           VITE_CONTACT_EMAIL: ${{ vars.VITE_CONTACT_EMAIL }}
           VITE_HOSTING_PROVIDER: ${{ vars.VITE_HOSTING_PROVIDER }}
