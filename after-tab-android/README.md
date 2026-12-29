@@ -2,6 +2,50 @@
 
 **Polski** | **[English](README.en.md)**
 
+## Google TV / Android TV
+
+Żeby AfterTab pojawił się na ekranie **Aplikacje** telewizora, paczka Android
+musi mieć filtr `LEANBACK_LAUNCHER`. Sama PWA ani link APK w stopce nie dodają
+aplikacji do launchera TV. Baner aplikacji ma rozmiar 320 × 180 px:
+[`tv_banner.png`](tv_banner.png); jego źródło to [`tv_banner.svg`](tv_banner.svg).
+
+W projekcie Android wygenerowanym przez PWABuilder umieść PNG w
+`app/src/main/res/drawable-nodpi/tv_banner.png`. W manifeście zachowaj istniejący
+filtr `LAUNCHER`, dodaj drugi filtr do tej samej aktywności startowej i ustaw
+baner aplikacji:
+
+```xml
+<uses-feature android:name="android.software.leanback" android:required="false" />
+<uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+
+<application
+    ...
+    android:banner="@drawable/tv_banner">
+    <activity ...>
+        <!-- Zostaw istniejący intent-filter z kategorią LAUNCHER. -->
+        <intent-filter>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+        </intent-filter>
+    </activity>
+</application>
+```
+
+`@drawable/tv_banner` to odwołanie do pliku PNG bez rozszerzenia. Sprawdź nazwę
+i ścieżkę aktywności w wygenerowanym projekcie, bo PWABuilder może je zmieniać.
+Zbuduj nowy APK do testów albo AAB do Google Play. Po instalacji sprawdź, czy
+AfterTab pojawia się w aplikacjach TV i czy da się obsłużyć pilotem.
+
+Aktualizacja istniejącej instalacji wymaga tego samego `applicationId` i
+certyfikatu podpisującego co dotychczasowy APK oraz wyższego `versionCode`.
+Nie publikuj klucza ani danych podpisywania w repozytorium. Bez dotychczasowego
+klucza nową paczkę można zainstalować jako osobną aplikację, ale Android nie
+potraktuje jej jako aktualizacji starej.
+
+TWA wyświetla stronę webową, więc sama pozycja w launcherze nie gwarantuje
+wygodnej obsługi pilotem. Przed dystrybucją sprawdź fokus, nawigację klawiszami
+kierunkowymi, logowanie i przycisk Wstecz na rzeczywistym telewizorze.
+
 Istniejącą PWA można opakować jako aplikację Android za pomocą Trusted Web Activity
 (TWA), np. przez [PWABuilder](https://www.pwabuilder.com/). Nie wymaga to osobnego
 interfejsu ani backendu. Każde wdrożenie używa własnej domeny, identyfikatora
