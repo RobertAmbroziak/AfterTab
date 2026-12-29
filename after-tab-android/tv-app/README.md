@@ -15,10 +15,17 @@ APK, kopiuje go do witryny i wdraża całość do Azure Static Web Apps. Ustaw
 | --- | --- |
 | `AFTERTAB_ANDROID_HOSTNAME` | Domena bez `https://`, np. `example.com` |
 | `AFTERTAB_ANDROID_PACKAGE_ID` | Stały identyfikator Android, np. `com.example.aftertab` |
-| `AFTERTAB_ANDROID_VERSION_CODE` | Liczba wyższa niż w poprzednim APK |
-| `AFTERTAB_ANDROID_VERSION_NAME` | Wersja widoczna dla użytkownika, np. `1.0.1.0` |
-| `VITE_ANDROID_APK_URL` | Wersjonowana ścieżka, np. `/downloads/App-1.0.1.0.apk` |
+| `AFTERTAB_ANDROID_VERSION_CODE` | Kod ostatniego wydanego APK; workflow dodaje numer uruchomienia i próby |
+| `AFTERTAB_ANDROID_VERSION_NAME` | Bazowa nazwa wersji, np. `1.0.1.0` |
+| `VITE_ANDROID_APK_URL` | Tylko dla gotowego APK z zewnętrznego źródła; przy budowaniu jest wyliczana automatycznie |
 | `AFTERTAB_ANDROID_FALLBACK_TYPE` | Opcjonalnie `webview` (domyślnie) lub `customtabs` |
+
+Gdy ustawiony jest klucz podpisywania, workflow tworzy dla każdego uruchomienia
+nowy `versionCode`, nazwę wersji z końcówką `-rN-aM` i adres
+`/downloads/AfterTab-TV-<wersja-bazowa>-rN-aM.apk`. Nie trzeba zmieniać zmiennych
+wersji ani `VITE_ANDROID_APK_URL` przy kolejnych wdrożeniach. Kod bazowy ustaw
+co najmniej na kod poprzedniego APK. Numer wygenerowanej paczki jest w
+podsumowaniu uruchomienia GitHub Actions.
 
 Ustaw **Secrets**:
 

@@ -76,6 +76,42 @@ jobs:
             fi
           fi
 
+      - name: Set Android release version and download URL
+        env:
+          BUILD_ANDROID: ${{ steps.android.outputs.build }}
+          BASE_VERSION_CODE: ${{ vars.AFTERTAB_ANDROID_VERSION_CODE }}
+          BASE_VERSION_NAME: ${{ vars.AFTERTAB_ANDROID_VERSION_NAME }}
+          CONFIGURED_APK_URL: ${{ vars.VITE_ANDROID_APK_URL }}
+        shell: bash
+        run: |
+          if [ "$BUILD_ANDROID" != 'true' ]; then
+            printf 'VITE_ANDROID_APK_URL=%s\n' "$CONFIGURED_APK_URL" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          if [[ ! "$BASE_VERSION_CODE" =~ ^[1-9][0-9]*$ ]]; then
+            echo 'Set AFTERTAB_ANDROID_VERSION_CODE to the last released version code.' >&2
+            exit 1
+          fi
+          if [[ ! "$BASE_VERSION_NAME" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+            echo 'Set AFTERTAB_ANDROID_VERSION_NAME to a base version name.' >&2
+            exit 1
+          fi
+          if (( GITHUB_RUN_ATTEMPT > 99 )); then
+            echo 'Android release numbering supports at most 99 attempts per workflow run.' >&2
+            exit 1
+          fi
+          version_code=$((BASE_VERSION_CODE + GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))
+          if (( version_code > 2100000000 )); then
+            echo 'Android version code exceeds the supported range.' >&2
+            exit 1
+          fi
+          version_name="${BASE_VERSION_NAME}-r${GITHUB_RUN_NUMBER}-a${GITHUB_RUN_ATTEMPT}"
+          apk_url="/downloads/AfterTab-TV-${version_name}.apk"
+          printf 'AFTERTAB_ANDROID_VERSION_CODE=%s\n' "$version_code" >> "$GITHUB_ENV"
+          printf 'AFTERTAB_ANDROID_VERSION_NAME=%s\n' "$version_name" >> "$GITHUB_ENV"
+          printf 'VITE_ANDROID_APK_URL=%s\n' "$apk_url" >> "$GITHUB_ENV"
+          printf 'Android APK: `%s` (version code `%s`)\n' "$apk_url" "$version_code" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Download optional Android APK
         if: steps.android.outputs.build != 'true'
         env:
@@ -133,10 +169,7 @@ jobs:
         env:
           AFTERTAB_ANDROID_PACKAGE_ID: ${{ vars.AFTERTAB_ANDROID_PACKAGE_ID }}
           AFTERTAB_ANDROID_HOSTNAME: ${{ vars.AFTERTAB_ANDROID_HOSTNAME }}
-          AFTERTAB_ANDROID_VERSION_CODE: ${{ vars.AFTERTAB_ANDROID_VERSION_CODE }}
-          AFTERTAB_ANDROID_VERSION_NAME: ${{ vars.AFTERTAB_ANDROID_VERSION_NAME }}
           AFTERTAB_ANDROID_FALLBACK_TYPE: ${{ vars.AFTERTAB_ANDROID_FALLBACK_TYPE }}
-          APK_DOWNLOAD_URL: ${{ vars.VITE_ANDROID_APK_URL }}
           AFTERTAB_ANDROID_STORE_PASSWORD: ${{ secrets.AFTERTAB_ANDROID_STORE_PASSWORD }}
           AFTERTAB_ANDROID_KEY_ALIAS: ${{ secrets.AFTERTAB_ANDROID_KEY_ALIAS }}
           AFTERTAB_ANDROID_KEY_PASSWORD: ${{ secrets.AFTERTAB_ANDROID_KEY_PASSWORD }}
@@ -162,7 +195,7 @@ jobs:
             echo 'AFTERTAB_ANDROID_FALLBACK_TYPE must be webview or customtabs.' >&2
             exit 1
           fi
-          if [[ ! "$APK_DOWNLOAD_URL" =~ ^/downloads/[a-zA-Z0-9][a-zA-Z0-9._-]*\.apk$ ]]; then
+          if [[ ! "$VITE_ANDROID_APK_URL" =~ ^/downloads/[a-zA-Z0-9][a-zA-Z0-9._-]*\.apk$ ]]; then
             echo 'VITE_ANDROID_APK_URL must be a versioned /downloads/*.apk path.' >&2
             exit 1
           fi
@@ -193,7 +226,6 @@ jobs:
           VITE_MCP_ENABLED: ${{ vars.VITE_MCP_ENABLED }}
           VITE_MCP_SERVER_URL: ${{ vars.VITE_MCP_SERVER_URL }}
           VITE_GITHUB_URL: ${{ vars.VITE_GITHUB_URL }}
-          VITE_ANDROID_APK_URL: ${{ vars.VITE_ANDROID_APK_URL }}
           AFTERTAB_ANDROID_PACKAGE_ID: ${{ vars.AFTERTAB_ANDROID_PACKAGE_ID }}
           VITE_OPERATOR_NAME: ${{ vars.VITE_OPERATOR_NAME }}
           VITE_CONTACT_EMAIL: ${{ vars.VITE_CONTACT_EMAIL }}
